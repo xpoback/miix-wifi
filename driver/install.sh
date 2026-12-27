@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] || { echo 'run: sudo ./install.sh' >&2; exit 1; }
 PATH=$PATH:/usr/sbin:/sbin
-name=miixwifi version=1.1 kernel=$(uname -r)
+name=miixwifi version=1.2 kernel=$(uname -r)
 command -v dkms >/dev/null || { echo 'needs dkms: sudo apt install dkms linux-headers-amd64' >&2; exit 1; }
 if [ "$1" != remove ]; then
 	case $kernel in 6.1.*) ;; *) echo "made for the 6.1 kernels of Debian 12, running is $kernel" >&2; exit 1;; esac

@@ -2,7 +2,7 @@
 
 For the Wi-Fi chip RTL8723BS (driver `r8723bs`) of the Lenovo Miix 300-10IBY. Two independent parts:
 
-- [`driver/`](#the-corrected-driver): the Wi-Fi driver of Debian's kernel 6.1 with two corrections. Wi-Fi connects at the first attempt, and the driver no longer gets stuck when a change of the access point fails.
+- [`driver/`](#the-corrected-driver): the Wi-Fi driver of Debian's kernel 6.1 with three corrections. Wi-Fi connects at the first attempt, the driver no longer gets stuck when a change of the access point fails, and a requested change no longer fails because of the driver.
 - [`miix-wifi-guard`](#the-watchdog): a watchdog that reconnects when the connection is lost, for tablets that run unattended, for example as a kiosk.
 
 ## The corrected driver
@@ -47,11 +47,31 @@ The fault was provoked by making the driver ignore everything it receives for a 
 
 "Stuck" means no connection within 45 seconds after reception was back.
 
+### Failed change of the access point
+
+Before this correction, a change that wpa_supplicant requests while Wi-Fi is connected (`wpa_cli roam`) fails. The log shows `CTRL-EVENT-ASSOC-REJECT status_code=1` after about 6 seconds, and Wi-Fi is offline until wpa_supplicant connects anew.
+
+**Cause:** the driver keeps the parameters of the new connection (access point, network name, channel) in the same structure as the keys of the old one. Disconnecting from the old access point queues a reset of this structure, and the reset runs after the parameters were written. The driver then waits for the access point on channel 0.
+
+**Correction:** the reset is skipped when a new connection was requested in the meantime. Only the state of the management frame protection of the old connection is cleared. Patch: [`driver/join-fix.patch`](driver/join-fix.patch).
+
+| Requested change (`wpa_cli roam`) | Before | With the correction |
+|---|---|---|
+| Lenovo Miix 300, kernel 6.1.0-59, to the access point in use: right channel | 0 of 3 | 12 of 12 |
+| Connected again after | 11 to 27 seconds | 2.4 to 4.1 seconds, once 9.2 |
+| Saphir WinPad 10.1, kernel 6.12.122 with the driver ported, to another access point: right channel | 0 of 20 | 20 of 20 |
+| Changed at once, without a disconnect | 0 of 20 | 7 of 20 |
+| Connected again after | 7 to 10 seconds | 0.3 seconds when it changed, else 2.4 to 4.2 seconds |
+
+"Before" is the driver with the other two corrections.
+
 ### Limits
 
 Not tested: Bluetooth sound, waking from sleep, other devices with this chip, a change of the router's channel with the corrected driver.
 
 Broadcasts can still stop arriving after the router changes its group key. The watchdog detects this and reconnects.
+
+In a network with protected management frames, an access point that the tablet has left rejects it when it comes back (status 30), because the driver sends the deauthentication of a change unencrypted. The next attempt usually succeeds.
 
 ### Installing the driver
 

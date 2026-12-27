@@ -3,6 +3,8 @@
  *
  * Copyright(c) 2007 - 2012 Realtek Corporation. All rights reserved.
  *
+ * Changed 2026-12-27: reset of securitypriv skipped in rtw_drvextra_cmd_hdl() while connecting
+ *
  ******************************************************************************/
 #include <drv_types.h>
 #include <rtw_debug.h>
@@ -1769,7 +1771,18 @@ u8 rtw_drvextra_cmd_hdl(struct adapter *padapter, unsigned char *pbuf)
 		break;
 	/* add for CONFIG_IEEE80211W, none 11w can use it */
 	case RESET_SECURITYPRIV:
-		rtw_reset_securitypriv(padapter);
+		/* A new connection may have been requested since this was queued. Its
+		 * settings and the parameters of the join are in securitypriv, so keep
+		 * them and only forget the management frame protection of the old one.
+		 */
+		spin_lock_bh(&padapter->mlmepriv.lock);
+		if (!check_fwstate(&padapter->mlmepriv, _FW_UNDER_LINKING)) {
+			rtw_reset_securitypriv(padapter);
+		} else {
+			padapter->securitypriv.binstallBIPkey = false;
+			padapter->mlmeextpriv.mgnt_80211w_IPN_rx = 0;
+		}
+		spin_unlock_bh(&padapter->mlmepriv.lock);
 		break;
 	case FREE_ASSOC_RESOURCES:
 		rtw_free_assoc_resources(padapter, 1);
