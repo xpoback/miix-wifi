@@ -2,7 +2,7 @@
 
 For the Wi-Fi chip RTL8723BS (driver `r8723bs`) of the Lenovo Miix 300-10IBY. Two independent parts:
 
-- [`driver/`](#the-corrected-driver): the Wi-Fi driver of Debian's kernel 6.1 with three corrections. Wi-Fi connects at the first attempt, the driver no longer gets stuck when a change of the access point fails, and a requested change no longer fails because of the driver.
+- [`driver/`](#the-corrected-driver): the Wi-Fi driver of Debian's kernel 6.1 with four corrections. Wi-Fi connects at the first attempt, the driver no longer gets stuck when a change of the access point fails, and a requested change no longer fails because of the driver, also in a network with protected management frames.
 - [`miix-wifi-guard`](#the-watchdog): a watchdog that reconnects when the connection is lost, for tablets that run unattended, for example as a kiosk.
 
 ## The corrected driver
@@ -65,13 +65,27 @@ Before this correction, a change that wpa_supplicant requests while Wi-Fi is con
 
 "Before" is the driver with the other two corrections.
 
+### Rejected after a change of the access point
+
+In a network with protected management frames (802.11w), an access point that the tablet has left rejects it for a while when it comes back (`CTRL-EVENT-ASSOC-REJECT status_code=30`), or disconnects it right after the change.
+
+**Cause:** for a change, the driver queues the deauthentication to the old access point. It is sent after the driver has cleared the state of the connection and freed the station, and then it is not protected. The access point ignores it and keeps the association.
+
+**Correction:** the deauthentication is sent before it is queued, while the key is still usable, and the queued command does not send a second one. Patch: [`driver/deauth-fix.patch`](driver/deauth-fix.patch).
+
+| Saphir WinPad 10.1, kernel 6.12.122 with the driver ported, 20 requested changes to the other access point each | Before | With the correction |
+|---|---|---|
+| Deauthentication to the old access point protected | 0 | 20 |
+| Changed at once, without a disconnect | 6 | 19 |
+| Connected again after | 0.3 seconds when it changed, else 2.4 to 4.2 seconds | 0.3 to 0.5 seconds when it changed, 1.7 seconds in the one attempt that did not |
+
+"Before" is the driver with the other three corrections. Not tested on the Miix 300 with kernel 6.1.
+
 ### Limits
 
 Not tested: Bluetooth sound, waking from sleep, other devices with this chip, a change of the router's channel with the corrected driver.
 
 Broadcasts can still stop arriving after the router changes its group key. The watchdog detects this and reconnects.
-
-In a network with protected management frames, an access point that the tablet has left rejects it when it comes back (status 30), because the driver sends the deauthentication of a change unencrypted. The next attempt usually succeeds.
 
 ### Installing the driver
 

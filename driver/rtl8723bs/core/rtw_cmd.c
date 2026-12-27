@@ -4,6 +4,7 @@
  * Copyright(c) 2007 - 2012 Realtek Corporation. All rights reserved.
  *
  * Changed 2026-12-27: reset of securitypriv skipped in rtw_drvextra_cmd_hdl() while connecting
+ * Changed 2026-12-27: protected deauthentication sent in rtw_disassoc_cmd() before it is queued
  *
  ******************************************************************************/
 #include <drv_types.h>
@@ -809,6 +810,20 @@ u8 rtw_disassoc_cmd(struct adapter *padapter, u32 deauth_timeout_ms, bool enqueu
 	param->deauth_timeout_ms = deauth_timeout_ms;
 
 	if (enqueue) {
+		/* The caller clears the link state and frees the station before the
+		 * command thread runs, and a deauthentication sent then is not protected.
+		 * An access point with management frame protection ignores it and keeps
+		 * the association. So send it now, while the key is still usable.
+		 */
+		if (padapter->securitypriv.binstallBIPkey &&
+		    check_fwstate(&padapter->mlmepriv, _FW_LINKED) &&
+		    is_client_associated_to_ap(padapter)) {
+			issue_deauth(padapter,
+				     get_my_bssid(&padapter->mlmeextpriv.mlmext_info.network),
+				     WLAN_REASON_DEAUTH_LEAVING);
+			param->deauth_sent = true;
+		}
+
 		/* need enqueue, prepare cmd_obj and enqueue */
 		cmdobj = rtw_zmalloc(sizeof(*cmdobj));
 		if (!cmdobj) {

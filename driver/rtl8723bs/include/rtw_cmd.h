@@ -190,6 +190,7 @@ Command Mode
 */
 struct disconnect_parm {
 	u32 deauth_timeout_ms;
+	bool deauth_sent;
 };
 
 /*
